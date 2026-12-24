@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ตรวจบ้าน">
+<meta name="theme-color" content="#1f6b47">
+<title>ตรวจบ้านก่อนส่งมอบ</title>
+<style>
+:root{color-scheme:light;--bg:#f1f3ee;--card:#fff;--ink:#1d2a22;--line:#c3cbbf;--go:#1f6b47;--warn:#b91c1c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121a15;--card:#1d2821;--ink:#e6eee8;--line:#415048;--go:#4fc08a;--warn:#f87171}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121a15;--card:#1d2821;--ink:#e6eee8;--line:#415048;--go:#4fc08a;--warn:#f87171}
+body{margin:0;padding:12px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:640px;margin:auto;padding-bottom:24px}
+h1{font-size:1.3rem;margin:0 0 8px}
+h2{font-size:1.05rem;margin:16px 0 6px;border-bottom:2px solid var(--go);padding-bottom:2px}
+input,select,textarea,button,.cam{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;box-sizing:border-box;margin-bottom:8px}
+button,.cam{cursor:pointer;touch-action:manipulation}
+.row{display:flex;gap:8px}
+.row > *{flex:1}
+button.main,.cam{background:var(--go);color:var(--card);font-weight:700;text-align:center;display:block;border-color:var(--go)}
+button.danger{color:var(--warn);border-color:var(--warn)}
+canvas{touch-action:none;max-width:100%;max-height:55vh;margin:0 auto 8px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;border:1px solid var(--line)}
+canvas:not([hidden]){display:block}
+canvas,.item img{border-radius:8px}
+.item img{max-width:100%;display:block;margin:6px 0}
+#save{position:sticky;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);box-shadow:0 4px 12px rgba(0,0,0,0.25);z-index:10}
+.item{background:var(--card);border-radius:10px;padding:12px;margin-bottom:10px;break-inside:avoid;border:1px solid var(--line)}
+.chips{margin-bottom:8px}
+.chips button{width:auto;padding:5px 10px;margin:0 4px 4px 0;font-size:0.9rem;display:inline-block}
+details{margin-bottom:8px;background:var(--card);padding:8px 10px;border-radius:8px;border:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600}
+.meta{font-size:0.85rem;opacity:0.8;margin-bottom:8px}
+#sum{font-weight:600;padding:8px 10px;background:var(--card);border-radius:8px;border-left:4px solid var(--go)}
+#msg{font-size:0.95rem;min-height:1.4em}
+@media print{
+  .no{display:none!important}
+  :root{--bg:#fff;--card:#fff;--ink:#000;--line:#ccc}
+  body{padding:0}
+  .item{border:1px solid #999;box-shadow:none}
+  .item img{max-height:85mm;width:auto}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>ตรวจบ้านก่อนส่งมอบ</h1>
+<input id="house" placeholder="บ้าน / แปลง / โครงการ / เจ้าของ">
+<div class="row">
+  <input id="who" placeholder="ผู้ตรวจ">
+  <input id="date" type="date">
+</div>
+
+<section class="no">
+  <label class="cam">📷 ถ่ายรูปจุดที่มีปัญหา<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
+  <canvas id="cv" hidden></canvas>
+  <div id="tools" hidden>
+    <div class="meta">เลือกเครื่องมือแล้วลากนิ้วบนรูปเพื่อมาร์กจุด</div>
+    <div class="row">
+      <select id="tool" aria-label="เครื่องมือ">
+        <option value="c">⭕ วงกลม</option>
+        <option value="l">／ เส้น</option>
+        <option value="a">➜ ลูกศร</option>
+        <option value="f">✏️ วาดอิสระ</option>
+      </select>
+      <select id="color" aria-label="สี">
+        <option value="#ff1f1f">แดง</option>
+        <option value="#ffd400">เหลือง</option>
+        <option value="#0066ff">น้ำเงิน</option>
+      </select>
+    </div>
+    <div class="row">
+      <button type="button" id="undo">↶ ย้อนกลับ</button>
+      <button type="button" id="wipe">ลบเส้นทั้งหมด</button>
+      <button type="button" id="cancel">ยกเลิกรูป</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <select id="room" aria-label="ห้อง / บริเวณ"></select>
+    <select id="cat" aria-label="หมวดงาน"></select>
+  </div>
+
+  <details>
+    <summary>จัดการรายชื่อห้อง (เพิ่ม / แก้ไข / ลบ)</summary>
+    <div style="margin-top:8px">
+      <input id="rname" placeholder="พิมพ์ชื่อห้องใหม่ หรือชื่อที่ต้องการเปลี่ยน">
+      <div class="row">
+        <button type="button" id="radd">เพิ่มห้องใหม่</button>
+        <button type="button" id="rren">เปลี่ยนชื่อห้องที่เลือก</button>
+      </div>
+      <button type="button" id="rdel" class="danger">ลบห้องที่เลือก</button>
+    </div>
+  </details>
+
+  <select id="sev" aria-label="ความรุนแรง">
+    <option>ต้องแก้ก่อนรับมอบ</option>
+    <option>ควรแก้</option>
+    <option>เล็กน้อย</option>
+  </select>
+
+  <div class="chips" id="chips"></div>
+  <textarea id="note" rows="2" placeholder="รายละเอียด (กดไมค์บนแป้นพิมพ์เพื่อพูดแทนพิมพ์)"></textarea>
+  <button type="button" class="main" id="save">บันทึกจุดนี้</button>
+</section>
+
+<p id="sum" aria-live="polite"></p>
+<div id="list"></div>
+
+<section class="no" style="margin-top:16px">
+  <h2>ส่งออกรายงาน &amp; สำรองข้อมูล</h2>
+  <div class="row">
+    <button type="button" class="main" id="pdf">⬇ สร้าง PDF</button>
+    <button type="button" class="main" id="xls">⬇ Export Excel</button>
+  </div>
+  <button type="button" id="printBtn">🖨️ พิมพ์หน้านี้ / บันทึก PDF (ไม่ใช้เน็ต)</button>
+  <div class="row">
+    <button type="button" id="backup">💾 สำรองข้อมูล (.json)</button>
+    <label class="cam" style="background:var(--card);color:var(--ink);border-color:var(--line);font-weight:400;margin-bottom:8px">
+      📂 นำเข้าข้อมูล (.json)
+      <input id="restore" type="file" accept=".json,application/json" hidden>
+    </label>
+  </div>
+  <p id="msg" aria-live="polite"></p>
+  <button type="button" id="clear" class="danger" style="margin-top:8px">เริ่มบ้านหลังใหม่ (ลบรายการทั้งหมด)</button>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const el=(t,p,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;p.append(e);return e};
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+const defaultCats=['สี/ผิวผนัง','กระเบื้อง/พื้น','ประตู/หน้าต่าง','หลังคา/ฝ้า/รั่วซึม','ไฟฟ้า','ประปา/สุขาภิบาล','โครงสร้าง/รอยร้าว','ภายนอก','อื่นๆ'];
+for(const c of defaultCats)el('option',$('cat'),c);
+
+const defaultRooms=['ห้องรับแขก','ครัว','ห้องนอน 1','ห้องนอน 2','ห้องน้ำ 1','ห้องน้ำ 2','บันได','ระเบียง','โรงจอดรถ','หลังคา','รอบบ้าน'];
+let rooms=[...defaultRooms];
+
+function fill(sel){
+  const s=$('room');
+  s.textContent='';
+  for(const r of rooms)el('option',s,r);
+  if(sel&&rooms.includes(sel))s.value=sel;
+  else if(rooms.length)s.value=rooms[0];
+}
+const newName=()=>{const n=$('rname').value.trim();return n&&!rooms.includes(n)?n:''};
+function changed(sel){fill(sel);$('rname').value='';render();persist()}
+
+$('radd').onclick=()=>{const n=newName();if(ready&&n){rooms.push(n);changed(n)}};
+$('rren').onclick=()=>{
+  const n=newName(),o=$('room').value;
+  if(ready&&n&&o){
+    const idx=rooms.indexOf(o);
+    if(idx>-1)rooms[idx]=n;
+    for(const i of items)if(i.room===o)i.room=n;
+    changed(n);
+  }
+};
+
+const quickNotes=['รอยร้าว','กระเบื้องกลวง','พื้น/ผนังไม่เรียบ','น้ำรั่วซึม','น้ำขัง','สีด่าง/ลอก','ปิดไม่สนิท','ใช้งานไม่ได้'];
+for(const t of quickNotes){
+  const b=el('button',$('chips'),t);
+  b.type='button';
+  b.onclick=()=>{$('note').value+=($('note').value?' ':'')+t};
+}
+
+let items=[],db=null,img=null,marks=[],raw='',edit=null,cur=null,ready=false;
+const cv=$('cv'),cx=cv.getContext('2d');
+
+function store(k,v){
+  return new Promise((ok,no)=>{
+    if(!db)return no(new Error('No DB'));
+    const s=db.transaction('s',v===undefined?'readonly':'readwrite').objectStore('s');
+    const r=v===undefined?s.get(k):s.put(v,k);
+    s.transaction.oncomplete=()=>ok(r.result);
+    s.transaction.onerror=()=>no(s.transaction.error);
+  });
+}
+
+async function persist(){
+  if(!db)return warn();
+  try{
+    await store('data',{items,rooms,house:$('house').value,who:$('who').value,date:$('date').value});
+  }catch(e){warn()}
+}
+
+function warn(){
+  $('sum').textContent='⚠ บันทึกลงเครื่องอัตโนมัติไม่ได้ ข้อมูลจะหายเมื่อปิดหน้า กรุณากดสำรองข้อมูล (.json) หรือ Export PDF ก่อนปิด';
+}
+
+function paint(){
+  if(!img)return;
+  cx.clearRect(0,0,cv.width,cv.height);
+  cx.drawImage(img,0,0,cv.width,cv.height);
+  cx.lineWidth=Math.max(3,cv.width/100);
+  cx.lineCap=cx.lineJoin='round';
+  for(const s of marks){
+    const[x,y]=s.p[0],[u,v]=s.p[s.p.length-1];
+    cx.strokeStyle=s.col;
+    cx.beginPath();
+    if(s.t==='c'){
+      const r=Math.hypot(u-x,v-y);
+      cx.arc(x,y,r<10?cv.width/12:r,0,Math.PI*2);
+    }else if(s.t==='f'){
+      cx.moveTo(x,y);
+      for(const q of s.p)cx.lineTo(q[0],q[1]);
+    }else{
+      cx.moveTo(x,y);
+      cx.lineTo(u,v);
+      if(s.t==='a'){
+        const g=Math.atan2(v-y,u-x),h=Math.max(14,cv.width/25);
+        for(const d of[-0.5,0.5]){
+          cx.moveTo(u,v);
+          cx.lineTo(u-h*Math.cos(g+d),v-h*Math.sin(g+d));
+        }
+      }
+    }
+    cx.stroke();
+  }
+}
+
+function pos(e){
+  const r=cv.getBoundingClientRect();
+  return[(e.clientX-r.left)*(cv.width/r.width),(e.clientY-r.top)*(cv.height/r.height)];
+}
+
+cv.onpointerdown=e=>{
+  if(!img)return;
+  e.preventDefault();
+  cv.setPointerCapture(e.pointerId);
+  const q=pos(e);
+  cur={t:$('tool').value,col:$('color').value,p:[q,q]};
+  marks.push(cur);
+  paint();
+};
+cv.onpointermove=e=>{
+  if(!cur)return;
+  e.preventDefault();
+  if(cur.t==='f')cur.p.push(pos(e));
+  else cur.p[1]=pos(e);
+  paint();
+};
+cv.onpointerup=cv.onpointercancel=e=>{
+  if(cur){
+    try{cv.releasePointerCapture(e.pointerId)}catch(_){}
+    cur=null;
+  }
+};
+
+function openImage(src,shapes,keepRaw){
+  return new Promise((ok,no)=>{
+    const i=new Image();
+    i.onload=()=>{
+      const k=Math.min(1,1000/Math.max(i.width,i.height));
+      cv.width=Math.round(i.width*k);
+      cv.height=Math.round(i.height*k);
+      img=i;
+      marks=shapes||[];
+      if(keepRaw){
+        raw=src;
+      }else{
+        cx.drawImage(img,0,0,cv.width,cv.height);
+        raw=cv.toDataURL('image/jpeg',0.75);
+      }
+      paint();
+      cv.hidden=$('tools').hidden=false;
+      ok();
+    };
+    i.onerror=no;
+    i.src=src;
+  });
+}
+
+function closeImage(){
+  img=edit=cur=null;
+  marks=[];raw='';
+  cv.hidden=$('tools').hidden=true;
+  $('save').textContent='บันทึกจุดนี้';
+}
+
+$('file').onchange=async e=>{
+  const f=e.target.files[0];
+  e.target.value='';
+  if(!f)return;
+  closeImage();
+  const u=URL.createObjectURL(f);
+  try{
+    await openImage(u,[],false);
+  }catch(_){
+    $('msg').textContent='เปิดรูปภาพไม่สำเร็จ';
+  }finally{
+    URL.revokeObjectURL(u);
+  }
+};
+
+$('undo').onclick=()=>{marks.pop();paint()};
+$('wipe').onclick=()=>{marks=[];paint()};
+$('cancel').onclick=closeImage;
+
+async function editPhoto(it){
+  closeImage();
+  await openImage(it.raw||it.photo,clone(it.shapes||[]),true);
+  edit=it;
+  $('save').textContent='บันทึกรูปที่แก้ (#'+it.no+')';
+  cv.scrollIntoView({behavior:'smooth'});
+}
+
+$('save').onclick=async()=>{
+  if(!ready)return;
+  if(edit){
+    edit.photo=cv.toDataURL('image/jpeg',0.7);
+    edit.raw=raw;
+    edit.shapes=clone(marks);
+    closeImage();render();await persist();return;
+  }
+  if(!img&&!$('note').value.trim()){
+    $('note').placeholder='กรุณาถ่ายรูปหรือพิมพ์รายละเอียดก่อนบันทึก';
+    $('note').focus();
+    return;
+  }
+  items.push({
+    no:items.reduce((m,x)=>Math.max(m,x.no),0)+1,
+    room:$('room').value||'ไม่ระบุห้อง',
+    cat:$('cat').value,
+    sev:$('sev').value,
+    note:$('note').value.trim(),
+    photo:img?cv.toDataURL('image/jpeg',0.7):'',
+    raw:img?raw:'',
+    shapes:img?clone(marks):[],
+    done:false
+  });
+  closeImage();
+  $('note').value='';
+  render();
+  await persist();
+};
+
+function sortItems(arr){
+  return [...arr].sort((a,b)=>a.room.localeCompare(b.room,'th')||a.no-b.no);
+}
+
+function render(){
+  const L=$('list');
+  L.textContent='';
+  let room;
+  for(const it of sortItems(items)){
+    if(it.room!==room)el('h2',L,room=it.room);
+    const d=el('div',L);
+    d.className='item';
+    el('b',d,`#${it.no} ${it.cat} · ${it.sev} · ${it.done?'✅ แก้แล้ว':'⬜ รอแก้'}`);
+    if(it.note)el('div',d,it.note);
+    if(it.photo){
+      const p=el('img',d);
+      p.src=it.photo;
+      p.alt='จุดที่ '+it.no;
+    }
+    const r=el('div',d);
+    r.className='row no';
+    const bDone=el('button',r,it.done?'กลับเป็นรอแก้':'ตรวจแล้ว แก้เรียบร้อย');
+    bDone.type='button';
+    bDone.onclick=()=>{it.done=!it.done;render();persist()};
+    if(it.photo){
+      const bEdit=el('button',r,'✏️ แก้รูป');
+      bEdit.type='button';
+      bEdit.onclick=()=>editPhoto(it);
+    }
+    const bDel=el('button',r,'ลบ');
+    bDel.type='button';
+    bDel.className='danger';
+    twice(bDel,()=>{
+      if(edit===it)closeImage();
+      items=items.filter(x=>x!==it);
+      render();
+      persist();
+    });
+  }
+  const wait=items.filter(i=>!i.done).length;
+  const must=items.filter(i=>!i.done&&i.sev.startsWith('ต้อง')).length;
+  $('sum').textContent=`ทั้งหมด ${items.length} จุด · รอแก้ ${wait} · ต้องแก้ก่อนรับมอบ ${must}`;
+}
+
+function twice(b,fn){
+  const t=b.textContent;
+  b.onclick=()=>{
+    if(b.dataset.a){delete b.dataset.a;b.textContent=t;return fn()}
+    b.dataset.a='1';
+    b.textContent='แตะอีกครั้งเพื่อยืนยัน';
+    setTimeout(()=>{delete b.dataset.a;b.textContent=t},3000);
+  };
+}
+
+twice($('rdel'),()=>{
+  if(ready&&rooms.length>1){
+    const target=$('room').value;
+    rooms=rooms.filter(r=>r!==target);
+    changed();
+  }else if(ready){
+    $('msg').textContent='ต้องมีรายชื่อห้องอย่างน้อย 1 ห้อง';
+  }
+});
+
+twice($('clear'),()=>{
+  closeImage();
+  items=[];
+  $('house').value='';
+  render();
+  persist();
+  $('msg').textContent='ล้างรายการแล้ว';
+});
+
+for(const k of['house','who','date'])$(k).onchange=()=>{if(ready)persist()};
+
+function start(d){
+  if(d){
+    items=d.items||[];
+    for(const k of['house','who','date'])$(k).value=d[k]||'';
+    rooms=d.rooms&&d.rooms.length?d.rooms:[...new Set([...defaultRooms,...items.map(i=>i.room)])];
+  }else{
+    $('date').valueAsDate=new Date();
+  }
+  ready=true;
+  fill();
+  render();
+  if(!db)warn();
+}
+
+function downloadBlob(blob,filename){
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+
+function wrap(c,text,max){
+  const g=window.Intl&&Intl.Segmenter?[...new Intl.Segmenter('th',{granularity:'word'}).segment(text)].map(s=>s.segment):[...text];
+  const out=[];let l='';
+  for(const w of g){
+    if(w==='\n'){out.push(l);l='';continue}
+    if(l&&c.measureText(l+w).width>max){out.push(l);l=w.trimStart()}
+    else l+=w;
+  }
+  out.push(l);
+  return out;
+}
+
+async function makePdf(){
+  if(!window.jspdf)throw new Error('ไม่สามารถโหลดไลบรารี PDF ได้ (กรุณาต่ออินเทอร์เน็ต หรือใช้ปุ่มพิมพ์หน้านี้)');
+  const pages=[],W=1240,H=1754,M=70;
+  let c,y;
+  const page=()=>{
+    const p=document.createElement('canvas');
+    p.width=W;p.height=H;pages.push(p);
+    c=p.getContext('2d');
+    c.fillStyle='#fff';c.fillRect(0,0,W,H);
+    c.fillStyle='#000';c.textBaseline='top';y=M;
+  };
+  const ensure=h=>{if(y+h>H-M)page()};
+  const text=(s,size,bold)=>{
+    const f=`${bold?'bold ':''}${size}px sans-serif`;
+    c.font=f;
+    for(const l of wrap(c,s,W-2*M)){
+      ensure(size*1.6);c.font=f;c.fillStyle='#000';c.fillText(l,M,y);y+=size*1.6;
+    }
+  };
+  page();
+  text('รายงานตรวจบ้านก่อนส่งมอบ',44,true);
+  text('บ้าน: '+($('house').value||'-'),28);
+  text(`ผู้ตรวจ: ${$('who').value||'-'}    วันที่: ${$('date').value||'-'}`,28);
+  text($('sum').textContent,28,true);
+
+  let last;
+  for(const it of sortItems(items)){
+    let im=null,w=0,h=0;
+    if(it.photo){
+      im=new Image();im.src=it.photo;await im.decode();
+      const k=Math.min(800/im.width,600/im.height);
+      w=im.width*k;h=im.height*k;
+    }
+    ensure(h+180);
+    if(it.room!==last){y+=20;text(last=it.room,34,true)}
+    text(`#${it.no}  ${it.cat} · ${it.sev} · ${it.done?'แก้แล้ว':'รอแก้'}`,28,true);
+    if(it.note)text(it.note,26);
+    if(im){ensure(h);c.drawImage(im,M,y,w,h);y+=h}
+    y+=30;
+  }
+  const doc=new jspdf.jsPDF({unit:'mm',format:'a4'});
+  pages.forEach((p,i)=>{
+    if(i)doc.addPage();
+    doc.addImage(p.toDataURL('image/jpeg',0.85),'JPEG',0,0,210,297);
+  });
+  return doc.output('blob');
+}
+
+async function makeXlsx(){
+  if(!window.ExcelJS)throw new Error('ไม่สามารถโหลดไลบรารี Excel ได้ (กรุณาต่ออินเทอร์เน็ต)');
+  const wb=new ExcelJS.Workbook(),s=wb.addWorksheet('รายการตรวจบ้าน');
+  s.addRow(['รายงานตรวจบ้านก่อนส่งมอบ']).font={bold:true,size:16};
+  s.addRow(['บ้าน',$('house').value]);
+  s.addRow(['ผู้ตรวจ',$('who').value,'วันที่',$('date').value]);
+  s.addRow([]);
+  s.addRow(['เลขที่','ห้อง','หมวด','ความรุนแรง','สถานะ','รายละเอียด','รูป']).font={bold:true};
+  [10,18,22,22,12,45,34].forEach((w,i)=>s.getColumn(i+1).width=w);
+  for(const it of sortItems(items)){
+    const r=s.addRow([it.no,it.room,it.cat,it.sev,it.done?'แก้แล้ว':'รอแก้',it.note]);
+    r.alignment={vertical:'top',wrapText:true};
+    if(it.photo){
+      const im=new Image();im.src=it.photo;await im.decode();
+      const k=Math.min(230/im.width,170/im.height);
+      r.height=135;
+      s.addImage(wb.addImage({base64:it.photo,extension:'jpeg'}),{tl:{col:6,row:r.number-1},ext:{width:im.width*k,height:im.height*k}});
+    }
+  }
+  s.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9};
+  return new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+
+async function saveFile(kind,make){
+  const m=$('msg');
+  if(!ready||!items.length){m.textContent='ยังไม่มีรายการตรวจบ้าน';return}
+  m.textContent='กำลังสร้างไฟล์…';
+  try{
+    const filename='house-inspection-'+($('date').value||'report')+'.'+kind;
+    downloadBlob(await make(),filename);
+    m.textContent='สร้างไฟล์สำเร็จแล้ว';
+  }catch(e){
+    m.textContent='บันทึกไม่สำเร็จ: '+(e.message||e);
+  }
+}
+
+$('pdf').onclick=()=>saveFile('pdf',makePdf);
+$('xls').onclick=()=>saveFile('xlsx',makeXlsx);
+$('printBtn').onclick=()=>window.print();
+
+$('backup').onclick=()=>{
+  if(!ready)return;
+  const data={items,rooms,house:$('house').value,who:$('who').value,date:$('date').value};
+  const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+  downloadBlob(blob,'backup-house-'+($('date').value||'data')+'.json');
+  $('msg').textContent='ดาวน์โหลดไฟล์สำรองข้อมูล (.json) แล้ว';
+};
+
+$('restore').onchange=async e=>{
+  const f=e.target.files[0];
+  e.target.value='';
+  if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(!Array.isArray(data.items))throw new Error('รูปแบบไฟล์ไม่ถูกต้อง');
+    closeImage();
+    start(data);
+    await persist();
+    $('msg').textContent='นำเข้าข้อมูลสำเร็จแล้ว ('+items.length+' จุด)';
+  }catch(err){
+    $('msg').textContent='นำเข้าไม่สำเร็จ: '+err.message;
+  }
+};
+
+try{
+  const q=indexedDB.open('inspect',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('s');
+  q.onsuccess=async()=>{
+    db=q.result;
+    try{start(await store('data'))}catch(_){db=null;start()}
+  };
+  q.onerror=()=>start();
+}catch(_){
+  start();
+}
+</script>
+</body>
+</html>
